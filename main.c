@@ -89,4 +89,53 @@ static SDL_GameController *mando = NULL;
 
 static int boton(SDL_GameControllerButton b) {
     return mando ? SDL_GameControllerGetButton(mando, b) : 0;
+}/* ---------- Trucos ---------- */
+static char nombres_trucos[MAX_TRUCOS][64];
+static char codigos_trucos[MAX_TRUCOS][128];
+static int activo_truco[MAX_TRUCOS];
+static int num_trucos = 0;
+
+static void leer_trucos(const char *rom) {
+    char ruta[300];
+    char base[256];
+    strncpy(base, rom, 255); base[255] = 0;
+    char *p = strrchr(base, '.');
+    if (p) *p = 0;
+    snprintf(ruta, sizeof(ruta), "cheats/%s.cht", base);
+    num_trucos = 0;
+    FILE *f = fopen(ruta, "r");
+    if (!f) return;
+    char linea[256];
+    while (fgets(linea, sizeof(linea), f) && num_trucos < MAX_TRUCOS) {
+        linea[strcspn(linea, "\r\n")] = 0;
+        char *sep = strchr(linea, '=');
+        if (!sep) continue;
+        *sep = 0;
+        strncpy(nombres_trucos[num_trucos], linea, 63);
+        nombres_trucos[num_trucos][63] = 0;
+        strncpy(codigos_trucos[num_trucos], sep + 1, 127);
+        codigos_trucos[num_trucos][127] = 0;
+        activo_truco[num_trucos] = 0;
+        num_trucos++;
+    }
+    fclose(f);
+}
+
+static void aplicar_trucos(struct mCore *core) {
+    struct mCheatDevice *dev = core->cheatDevice(core);
+    if (!dev) return;
+    mCheatDeviceClear(dev);
+    for (int i = 0; i < num_trucos; i++) {
+        if (!activo_truco[i]) continue;
+        struct mCheatSet *set = dev->createSet(dev, nombres_trucos[i]);
+        char copia[128];
+        strncpy(copia, codigos_trucos[i], 127); copia[127] = 0;
+        char *tok = strtok(copia, " +");
+        while (tok) {
+            mCheatAddLine(set, tok, 0);
+            tok = strtok(NULL, " +");
+        }
+        set->enabled = true;
+        mCheatAddSet(dev, set);
+    }
 }
